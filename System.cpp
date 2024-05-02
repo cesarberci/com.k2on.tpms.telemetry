@@ -53,34 +53,37 @@ int main(int argc, char *argv[]) {
 
 	TelemetrySender sender;
 
-	int maxId = db->getMaxId();  // Get the current max ID
+	int sync_time = db->getSyncTime();
+	printf("Synchronization period defined for: %d seconds\n", sync_time);
 
 	while (true) {
-		sleep(1);  // Wait for 1 second
 
-		int newMaxId = db->getMaxId();  // Get the new max ID
+		nlohmann::json result = db->getLastLogDataJsonArray();
+		std::cout << result.dump() << std::endl;  // Imprime o JSON
 
-		if (newMaxId > maxId) {  // If there's a new record
-			//std::cout << "New record detected. ID: " << newMaxId << std::endl;
-			maxId = newMaxId;  // Update the max ID
+		/*if (newMaxId > maxId) {  // If there's a new record
+		 //std::cout << "New record detected. ID: " << newMaxId << std::endl;
+		 maxId = newMaxId;  // Update the max ID
 
-						std::map<std::string, std::string> logData = db->getLogById(maxId);
-						std::string deviceId = db->getDeviceId();
+		 std::map<std::string, std::string> logData = db->getLogById(maxId);
+		 std::string deviceId = db->getDeviceId();
 
-						std::stringstream ss;
-						ss << "{\"Device\": \"" << deviceId << "\", \"TrailerPosition\": "
-								<< logData["TrailerPosition"] << ", \"Tire\": "
-								<< logData["TireID"] << ", \"SensorID\": "
-								<< logData["SensorID"] << ", \"Temperature\": "
-								<< logData["Temperature"] << ", \"Pressure\": "
-								<< logData["Pressure"] << ", \"StatusByte\": "
-								<< logData["StatusByte"] << ", \"TimeStamp\" : \""
-								<< logData["TimeStamp"] << "\"}";
+		 std::stringstream ss;
+		 ss << "{\"Device\": \"" << deviceId << "\", \"TrailerPosition\": "
+		 << logData["TrailerPosition"] << ", \"Tire\": "
+		 << logData["TireID"] << ", \"SensorID\": "
+		 << logData["SensorID"] << ", \"Temperature\": "
+		 << logData["Temperature"] << ", \"Pressure\": "
+		 << logData["Pressure"] << ", \"StatusByte\": "
+		 << logData["StatusByte"] << ", \"TimeStamp\" : \""
+		 << logData["TimeStamp"] << "\"}";
 
-						std::string jsonMessage = ss.str();
-						//std::cout << "JSON Message: " << jsonMessage << std::endl;
-						sender.send("tpms", jsonMessage, tpms_callback);
-		}
+		 std::string jsonMessage = ss.str();
+		 //std::cout << "JSON Message: " << jsonMessage << std::endl;
+		 sender.send("tpms", jsonMessage, tpms_callback);
+		 }*/
+
+		sleep(sync_time);  // Wait for sync_time seconds
 
 		if (!messageStack.empty()) {
 			lock_guard<mutex> lock(mtx);

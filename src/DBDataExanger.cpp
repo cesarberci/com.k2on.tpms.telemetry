@@ -58,6 +58,28 @@ std::string DBDataExanger::getQueryResult(std::string query) {
 	return ss.str();
 }
 
+std::vector<std::vector<std::string>> DBDataExanger::getQueryResultVector(
+		std::string query) {
+	if (mysql_query(con, query.c_str()))
+		finish_with_error(con);
+	MYSQL_RES *result = mysql_store_result(con);
+	if (result == NULL)
+		finish_with_error(con);
+	int num_fields = mysql_num_fields(result);
+	MYSQL_ROW row;
+	std::vector<std::vector<std::string>> allRows;
+
+	while ((row = mysql_fetch_row(result))) {
+		std::vector<std::string> currentRow;
+		for (int i = 0; i < num_fields; i++) {
+			currentRow.push_back(row[i] ? row[i] : "NULL");
+		}
+		allRows.push_back(currentRow);
+	}
+	mysql_free_result(result);
+	return allRows;
+}
+
 DBDataExanger* DBDataExanger::getInstance() {
 	if (instance == 0) {
 		instance = new DBDataExanger();
@@ -66,49 +88,108 @@ DBDataExanger* DBDataExanger::getInstance() {
 }
 
 int DBDataExanger::getMaxId() {
-    std::string queryResult = getQueryResult("SELECT MAX(ID) as maxID FROM Log;");
-    return std::stoi(queryResult);
+	std::string queryResult = getQueryResult(
+			"SELECT MAX(ID) as maxID FROM Log;");
+	return std::stoi(queryResult);
 }
-
 
 std::map<std::string, std::string> DBDataExanger::getLogById(int id) {
-    std::string queryResult = getQueryResult("SELECT * FROM Log WHERE ID=" + std::to_string(id) + ";");
+	std::string queryResult = getQueryResult(
+			"SELECT * FROM Log WHERE ID=" + std::to_string(id) + ";");
 
-    std::map<std::string, std::string> logData;
-    std::istringstream ss(queryResult);
-    std::string token;
+	std::map<std::string, std::string> logData;
+	std::istringstream ss(queryResult);
+	std::string token;
 
-    std::getline(ss, token, '\n');  // ID
-    logData["ID"] = token;
+	std::getline(ss, token, '\n');  // ID
+	logData["ID"] = token;
 
-    std::getline(ss, token, '\n');  // TimeStamp
-    logData["TimeStamp"] = token;
+	std::getline(ss, token, '\n');  // TimeStamp
+	logData["TimeStamp"] = token;
 
-    std::getline(ss, token, '\n');  // TrailerPosition
-    logData["TrailerPosition"] = token;
+	std::getline(ss, token, '\n');  // TrailerPosition
+	logData["TrailerPosition"] = token;
 
-    std::getline(ss, token, '\n');  // TireID
-    logData["TireID"] = token;
+	std::getline(ss, token, '\n');  // TireID
+	logData["TireID"] = token;
 
-    std::getline(ss, token, '\n');  // SensorID
-    logData["SensorID"] = token;
+	std::getline(ss, token, '\n');  // SensorID
+	logData["SensorID"] = token;
 
-    std::getline(ss, token, '\n');  // Temperature
-    logData["Temperature"] = token;
+	std::getline(ss, token, '\n');  // Temperature
+	logData["Temperature"] = token;
 
-    std::getline(ss, token, '\n');  // Pressure
-    logData["Pressure"] = token;
+	std::getline(ss, token, '\n');  // Pressure
+	logData["Pressure"] = token;
 
-    std::getline(ss, token, '\n');  // StatusByte
-    logData["StatusByte"] = token;
+	std::getline(ss, token, '\n');  // StatusByte
+	logData["StatusByte"] = token;
 
-    return logData;
+	return logData;
 }
 
-
 std::string DBDataExanger::getDeviceId() {
-    std::string queryResult = getQueryResult("SELECT DeviceID FROM Config LIMIT 1;");
+	std::string queryResult = getQueryResult(
+			"SELECT DeviceID FROM Config LIMIT 1;");
 
-    return queryResult.substr(0, queryResult.size() - 1);  // Remove a nova linha do final
+	return queryResult.substr(0, queryResult.size() - 1); // Remove a nova linha do final
+}
+
+int DBDataExanger::getSyncTime() {
+	std::string queryResult = getQueryResult(
+			"SELECT `sync_time` FROM `Config` WHERE `ID` = 0;");
+	return std::stoi(queryResult);
+}
+
+nlohmann::json DBDataExanger::getLastLogDataJsonArray() {
+    std::string query = "SELECT\
+                T.Tire AS tire_position,\
+                T.TrailerPosition AS trailer_position,\
+                L.TimeStamp AS time_stamp,\
+                L.SensorID AS sensor,\
+                L.Temperature AS temp,\
+                L.Pressure AS pressure,\
+                L.StatusByte AS status_byte\
+            FROM\
+                Tires T\
+            LEFT JOIN (\
+                SELECT\
+                    Log.*\
+                FROM\
+                    Log\
+                INNER JOIN (\
+                    SELECT\
+                        TireID,\
+                        TrailerPosition,\
+                        MAX(TimeStamp) AS MaxTimeStamp\
+                    FROM\
+                        Log\
+                    GROUP BY\
+                        TireID,\
+                        TrailerPosition\
+                ) AS LatestLog ON Log.TireID = LatestLog.TireID\
+                AND Log.TrailerPosition = LatestLog.TrailerPosition\
+                AND Log.TimeStamp = LatestLog.MaxTimeStamp\
+            ) AS L ON T.Tire = L.TireID AND T.TrailerPosition = L.TrailerPosition;";
+
+    std::vector<std::vector<std::string>> results = getQueryResultVector(query);
+    nlohmann::json jArray = nlohmann::json::array();
+
+    for (const auto& fields : results) {
+        if (fields.size() == 7) {
+        	nlohmann::json jSubArray = nlohmann::json::array({
+                !fields[0].empty() && fields[0] != "NULL" ? std::stoi(fields[0]) : 0,
+                !fields[1].empty() && fields[1] != "NULL" ? std::stoi(fields[1]) : 0,
+                fields[2],
+                !fields[3].empty() && fields[3] != "NULL" ? std::stoi(fields[3]) : 0,
+                !fields[4].empty() && fields[4] != "NULL" ? std::stoi(fields[4]) : 0,
+                !fields[5].empty() && fields[5] != "NULL" ? std::stoi(fields[5]) : 0,
+                !fields[6].empty() && fields[6] != "NULL" ? std::stoi(fields[6]) : 0
+            });
+            jArray.push_back(jSubArray);
+        }
+    }
+
+    return jArray;
 }
 
