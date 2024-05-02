@@ -141,6 +141,12 @@ int DBDataExanger::getSyncTime() {
 	return std::stoi(queryResult);
 }
 
+int DBDataExanger::getTireCount() {
+	std::string queryResult = getQueryResult(
+			"SELECT COUNT(*) FROM Tires;");
+	return std::stoi(queryResult);
+}
+
 nlohmann::json DBDataExanger::getLastLogDataJsonArray() {
     std::string query = "SELECT\
                 T.Tire AS tire_position,\

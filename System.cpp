@@ -56,10 +56,26 @@ int main(int argc, char *argv[]) {
 	int sync_time = db->getSyncTime();
 	printf("Synchronization period defined for: %d seconds\n", sync_time);
 
+	int n_tires = db->getTireCount();
+	int last_log_id = 0;//db->getMaxId();
+
 	while (true) {
 
-		nlohmann::json result = db->getLastLogDataJsonArray();
-		std::cout << result.dump() << std::endl;  // Imprime o JSON
+		nlohmann::json data;
+		if (db->getMaxId() - last_log_id >= n_tires) {
+			last_log_id = db->getMaxId();
+			data = db->getLastLogDataJsonArray();	
+		} else {			
+			data = nlohmann::json::array();
+		}
+
+			nlohmann::json json;
+		json["dev"] = "teste";
+		json["sync"] = sync_time;
+		json["data"] = data;
+
+		std::cout << json.dump() << std::endl;
+
 
 		/*if (newMaxId > maxId) {  // If there's a new record
 		 //std::cout << "New record detected. ID: " << newMaxId << std::endl;
@@ -82,6 +98,12 @@ int main(int argc, char *argv[]) {
 		 //std::cout << "JSON Message: " << jsonMessage << std::endl;
 		 sender.send("tpms", jsonMessage, tpms_callback);
 		 }*/
+
+		int new_sync_time = db->getSyncTime();
+		if (new_sync_time != sync_time) {
+			sync_time = new_sync_time;
+			printf("Synchronization period re-defined for: %d seconds\n", sync_time);
+		}
 
 		sleep(sync_time);  // Wait for sync_time seconds
 

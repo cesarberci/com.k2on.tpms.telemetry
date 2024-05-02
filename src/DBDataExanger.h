@@ -38,6 +38,7 @@ public:
 	std::string getDeviceId();
 	int getMaxId();
 	int getSyncTime();
+	int getTireCount();
 private:
 	DBDataExanger();
 	MYSQL *con;
