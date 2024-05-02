@@ -3,3 +3,4 @@ Debug/*
 
 # Exceto o arquivo com.K2On.telemetry
 !Debug/com.K2On.telemetry
+/Debug/

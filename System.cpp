@@ -70,7 +70,8 @@ int main(int argc, char *argv[]) {
 						std::stringstream ss;
 						ss << "{\"Device\": \"" << deviceId << "\", \"TrailerPosition\": "
 								<< logData["TrailerPosition"] << ", \"Tire\": "
-								<< logData["TireID"] << ", \"Temperature\": "
+								<< logData["TireID"] << ", \"SensorID\": "
+								<< logData["SensorID"] << ", \"Temperature\": "
 								<< logData["Temperature"] << ", \"Pressure\": "
 								<< logData["Pressure"] << ", \"StatusByte\": "
 								<< logData["StatusByte"] << ", \"TimeStamp\" : \""
