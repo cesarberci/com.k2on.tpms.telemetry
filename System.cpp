@@ -89,9 +89,9 @@ int main(int argc, char *argv[])
 		message["tst"] = online; // tpms state
 		message["dev"] = device_id; // device id
 
-		std::cout << json.dump() << std::endl;
+		std::cout << message.dump() << std::endl;
 
-		sender.send("tpms", json.dump(), tpms_callback)
+		sender.send("tpms", message.dump(), tpms_callback);
 
 		n_tires = db->getTireCount();		
 		device_id = db->getDeviceId();
