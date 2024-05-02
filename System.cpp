@@ -28,23 +28,29 @@ using namespace src;
 std::queue<std::string> messageStack;
 mutex mtx;
 
-void showContent(void) {
+void showContent(void)
+{
 	cout << "****   TPMS TELEMETRY  ****" << endl;
 	cout << "Copyright: K2On" << endl;
 	cout << "Author: Cesar Daltoe Berci" << endl;
 	cout << "Version: ";
-	cout << completeVersion << endl << endl << endl;
+	cout << completeVersion << endl
+		 << endl
+		 << endl;
 	exit(0);
 }
 
-void tpms_callback(int result, std::string message) {
-	if (result != 0) {
+void tpms_callback(int result, std::string message)
+{
+	if (result != 0)
+	{
 		lock_guard<mutex> lock(mtx);
 		messageStack.push(message);
 	}
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[])
+{
 	if (argc == 2)
 		showContent();
 
@@ -57,63 +63,54 @@ int main(int argc, char *argv[]) {
 	printf("Synchronization period defined for: %d seconds\n", sync_time);
 
 	int n_tires = db->getTireCount();
-	int last_log_id = 0;//db->getMaxId();
+	int last_log_id = 0; // db->getMaxId();
+	string device_id = db->getDeviceId();
+	uint8_t online = 1;
 
-	while (true) {
+	while (true)
+	{
 
 		nlohmann::json data;
-		if (db->getMaxId() - last_log_id >= n_tires) {
+		if (db->getMaxId() - last_log_id >= n_tires)
+		{
 			last_log_id = db->getMaxId();
-			data = db->getLastLogDataJsonArray();	
-		} else {			
+			data = db->getLastLogDataJsonArray();
+			online = 1;
+		}
+		else
+		{
 			data = nlohmann::json::array();
+			online = 0;
 		}
 
-			nlohmann::json json;
-		json["dev"] = "teste";
-		json["sync"] = sync_time;
-		json["data"] = data;
+		nlohmann::json message;
+		message["tdt"] = data; // tpms data
+		message["sct"] = sync_time; // sync time
+		message["tst"] = online; // tpms state
+		message["dev"] = device_id; // device id
 
 		std::cout << json.dump() << std::endl;
 
+		sender.send("tpms", json.dump(), tpms_callback)
 
-		/*if (newMaxId > maxId) {  // If there's a new record
-		 //std::cout << "New record detected. ID: " << newMaxId << std::endl;
-		 maxId = newMaxId;  // Update the max ID
-
-		 std::map<std::string, std::string> logData = db->getLogById(maxId);
-		 std::string deviceId = db->getDeviceId();
-
-		 std::stringstream ss;
-		 ss << "{\"Device\": \"" << deviceId << "\", \"TrailerPosition\": "
-		 << logData["TrailerPosition"] << ", \"Tire\": "
-		 << logData["TireID"] << ", \"SensorID\": "
-		 << logData["SensorID"] << ", \"Temperature\": "
-		 << logData["Temperature"] << ", \"Pressure\": "
-		 << logData["Pressure"] << ", \"StatusByte\": "
-		 << logData["StatusByte"] << ", \"TimeStamp\" : \""
-		 << logData["TimeStamp"] << "\"}";
-
-		 std::string jsonMessage = ss.str();
-		 //std::cout << "JSON Message: " << jsonMessage << std::endl;
-		 sender.send("tpms", jsonMessage, tpms_callback);
-		 }*/
-
+		n_tires = db->getTireCount();		
+		device_id = db->getDeviceId();
 		int new_sync_time = db->getSyncTime();
-		if (new_sync_time != sync_time) {
+		if (new_sync_time != sync_time)
+		{
 			sync_time = new_sync_time;
 			printf("Synchronization period re-defined for: %d seconds\n", sync_time);
 		}
 
-		sleep(sync_time);  // Wait for sync_time seconds
+		sleep(sync_time); // Wait for sync_time seconds
 
-		if (!messageStack.empty()) {
+		if (!messageStack.empty())
+		{
 			lock_guard<mutex> lock(mtx);
 			std::string message = messageStack.front();
 			messageStack.pop();
-			sender.send("tpms", message, tpms_callback);
+			sender.send("tel", message, tpms_callback);
 		}
 	}
 	return 0;
 }
-
