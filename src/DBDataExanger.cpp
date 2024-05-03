@@ -10,8 +10,6 @@
 #include <stdlib.h>
 #include <sstream>
 
-DBDataExanger *DBDataExanger::instance = 0;
-
 void finish_with_error(MYSQL *con) {
 	fprintf(stderr, "%s\n", mysql_error(con));
 	mysql_close(con);
@@ -23,22 +21,19 @@ void DBDataExanger::sendQuery(std::string query) {
 		finish_with_error(con);
 }
 
-DBDataExanger::DBDataExanger() {
+DBDataExanger::DBDataExanger(std::string db) {
 	// TODO Auto-generated constructor stub
 	con = mysql_init(NULL);
 	if (mysql_real_connect(con, "localhost", "root", "k2on2020",
 	NULL, 0, NULL, 0) == NULL)
 		finish_with_error(con);
+	if (mysql_query(con, ("USE " + db).c_str()))
+		finish_with_error(con);
 
 }
 
 DBDataExanger::~DBDataExanger() {
-	// TODO Auto-generated destructor stub
-}
-
-void DBDataExanger::selectDB(std::string db) {
-	if (mysql_query(con, ("USE " + db).c_str()))
-		finish_with_error(con);
+	
 }
 
 std::string DBDataExanger::getQueryResult(std::string query) {
@@ -80,12 +75,31 @@ std::vector<std::vector<std::string>> DBDataExanger::getQueryResultVector(
 	return allRows;
 }
 
-DBDataExanger* DBDataExanger::getInstance() {
-	if (instance == 0) {
-		instance = new DBDataExanger();
-	}
-	return instance;
+int DBDataExanger::getQueryResultInt(std::string query) {
+	std::string queryResult = getQueryResult(query);
+	return std::stoi(queryResult);
 }
+
+nlohmann::json DBDataExanger::getQueryResultJson(std::string query) {
+    std::vector<std::vector<std::string>> results = getQueryResultVector(query);
+    nlohmann::json jArray = nlohmann::json::array();
+
+    if (!results.empty()) {
+        for (const auto& row : results) {
+            nlohmann::json jRow; // Objeto JSON para armazenar os dados de uma linha
+
+            if (row.size() != header.size())
+                throw std::runtime_error("Número de colunas não corresponde ao cabeçalho da consulta.");
+
+            for (size_t i = 0; i < header.size(); ++i) 
+                jRow[header[i]] = row[i];
+
+            jArray.push_back(jRow);
+        }
+    }
+    return jArray;
+}
+
 
 int DBDataExanger::getMaxId() {
 	std::string queryResult = getQueryResult(
@@ -136,15 +150,23 @@ std::string DBDataExanger::getDeviceId() {
 }
 
 int DBDataExanger::getSyncTime() {
-	std::string queryResult = getQueryResult(
-			"SELECT `sync_time` FROM `Config` WHERE `ID` = 0;");
-	return std::stoi(queryResult);
+	try {
+		std::string queryResult = getQueryResult(
+				"SELECT `sync_time` FROM `Config` WHERE `ID` = 0;");
+		return std::stoi(queryResult);
+	} catch (std::exception& e) {
+		return 300;
+	}
 }
 
 int DBDataExanger::getTireCount() {
-	std::string queryResult = getQueryResult(
-			"SELECT COUNT(*) FROM Tires;");
-	return std::stoi(queryResult);
+	try {
+		std::string queryResult = getQueryResult(
+				"SELECT COUNT(*) FROM Tires;");
+		return std::stoi(queryResult);
+	} catch (std::exception& e) {
+		return 0;
+	}
 }
 
 nlohmann::json DBDataExanger::getLastLogDataJsonArray() {

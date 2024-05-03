@@ -54,48 +54,62 @@ int main(int argc, char *argv[])
 	if (argc == 2)
 		showContent();
 
-	DBDataExanger *db = DBDataExanger::getInstance();
-	db->selectDB("TPMS");
+	DBDataExanger *db_tpms = new DBDataExanger("TPMS");
+	DBDataExanger *db_localtag = new DBDataExanger("LOCALTAG");
 
 	TelemetrySender sender;
 
-	int sync_time = db->getSyncTime();
+	int sync_time = db_tpms->getSyncTime();
 	printf("Synchronization period defined for: %d seconds\n", sync_time);
 
-	int n_tires = db->getTireCount();
+	int n_tires = db_tpms->getTireCount();
 	int last_log_id = 0; // db->getMaxId();
-	string device_id = db->getDeviceId();
-	uint8_t online = 1;
+	string device_id = db_tpms->getDeviceId();
+	uint8_t tpms_online = 1;
+
+	int last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm");
 
 	while (true)
 	{
+		// TPMS
 
 		nlohmann::json data;
-		if (db->getMaxId() - last_log_id >= n_tires)
+		if (db_tpms->getMaxId() - last_log_id >= n_tires)
 		{
-			last_log_id = db->getMaxId();
-			data = db->getLastLogDataJsonArray();
-			online = 1;
+			last_log_id = db_tpms->getMaxId();
+			data = db_tpms->getLastLogDataJsonArray();
+			tpms_online = 1;
 		}
 		else
 		{
 			data = nlohmann::json::array();
-			online = 0;
+			tpms_online = 0;
 		}
+
+		// LocalTag
+		nlohmann::json alarm_data;
+		if (db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm") - last_alarm_id > 0)
+		{
+			alarm_data = db_localtag->getQueryResultJson("SELECT * FROM alarm WHERE alarm_id > " + to_string(last_alarm_id));
+			last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm");
+		}
+		else		
+			alarm_data = nlohmann::json::array();		
 
 		nlohmann::json message;
 		message["tdt"] = data; // tpms data
+		message["adt"] = alarm_data; // alarm data
 		message["sct"] = sync_time; // sync time
-		message["tst"] = online; // tpms state
+		message["tst"] = tpms_online; // tpms state
 		message["dev"] = device_id; // device id
 
 		std::cout << message.dump() << std::endl;
 
 		sender.send("tpms", message.dump(), tpms_callback);
 
-		n_tires = db->getTireCount();		
-		device_id = db->getDeviceId();
-		int new_sync_time = db->getSyncTime();
+		n_tires = db_tpms->getTireCount();		
+		device_id = db_tpms->getDeviceId();
+		int new_sync_time = db_tpms->getSyncTime();
 		if (new_sync_time != sync_time)
 		{
 			sync_time = new_sync_time;
@@ -103,14 +117,6 @@ int main(int argc, char *argv[])
 		}
 
 		sleep(sync_time); // Wait for sync_time seconds
-
-		if (!messageStack.empty())
-		{
-			lock_guard<mutex> lock(mtx);
-			std::string message = messageStack.front();
-			messageStack.pop();
-			sender.send("tel", message, tpms_callback);
-		}
 	}
 	return 0;
 }

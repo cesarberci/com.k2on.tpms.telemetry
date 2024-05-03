@@ -28,21 +28,20 @@ public:
 class DBDataExanger {
 public:
 	virtual ~DBDataExanger();
-	void selectDB(std::string db);
+	DBDataExanger(std::string db);
 	std::string getQueryResult(std::string query);
 	std::vector<std::vector<std::string>> getQueryResultVector(std::string query);
+	int getQueryResultInt(std::string query);
+	nlohmann::json getQueryResultJson(std::string query);
 	void sendQuery(std::string query);
-	static DBDataExanger * getInstance();
 	std::map<std::string, std::string> getLogById(int id);
 	nlohmann::json getLastLogDataJsonArray();
 	std::string getDeviceId();
 	int getMaxId();
 	int getSyncTime();
 	int getTireCount();
-private:
-	DBDataExanger();
+private:	
 	MYSQL *con;
-	static DBDataExanger * instance;
 };
 
 #endif /* DBDATAEXANGER_H_ */
