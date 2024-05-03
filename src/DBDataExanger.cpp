@@ -85,21 +85,24 @@ nlohmann::json DBDataExanger::getQueryResultJson(std::string query) {
     nlohmann::json jArray = nlohmann::json::array();
 
     if (!results.empty()) {
-        for (const auto& row : results) {
-            nlohmann::json jRow; // Objeto JSON para armazenar os dados de uma linha
+        std::vector<std::string> header = results.front();
+
+        for (size_t i = 1; i < results.size(); ++i) {
+            const auto& row = results[i];
+            nlohmann::json jRow;
 
             if (row.size() != header.size())
                 throw std::runtime_error("Número de colunas não corresponde ao cabeçalho da consulta.");
 
-            for (size_t i = 0; i < header.size(); ++i) 
-                jRow[header[i]] = row[i];
+            for (size_t j = 0; j < header.size(); ++j)
+                jRow[header[j]] = row[j];
 
             jArray.push_back(jRow);
         }
     }
+
     return jArray;
 }
-
 
 int DBDataExanger::getMaxId() {
 	std::string queryResult = getQueryResult(
