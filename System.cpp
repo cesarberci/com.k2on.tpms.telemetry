@@ -63,7 +63,7 @@ int main(int argc, char *argv[])
 	printf("Synchronization period defined for: %d seconds\n", sync_time);
 
 	int n_tires = db_tpms->getTireCount();
-	int last_log_id = 0; // db->getMaxId();
+	int last_log_id = db->getMaxId();
 	uint8_t tpms_online = 1;
 
 	int last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
@@ -93,14 +93,20 @@ int main(int argc, char *argv[])
 			last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
 		}
 		else		
-			alarm_data = nlohmann::json::array();		
+			alarm_data = nlohmann::json::array();	
+
+		int localtag_online;
+		if (db_localtag->getQueryResultInt("SELECT online FROM Config WHERE key_name = 'status'") == 'offline')
+			localtag_online = 0;
+		else
+			localtag_online = 1;
 
 		nlohmann::json message;
 		message["tdt"] = data; // tpms data
 		message["adt"] = alarm_data; // alarm data
 		message["sct"] = sync_time; // sync time
 		message["tst"] = tpms_online; // tpms state
-		message["lst"] = 1; // localtag state
+		message["lst"] = localtag_online; // localtag state
 
 		std::cout << message.dump() << std::endl;
 
