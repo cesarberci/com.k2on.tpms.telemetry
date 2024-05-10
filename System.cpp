@@ -95,11 +95,8 @@ int main(int argc, char *argv[])
 		else		
 			alarm_data = nlohmann::json::array();	
 
-		int localtag_online;
-		if (db_localtag->getQueryResultInt("SELECT online FROM Config WHERE key_name = 'status'") == 'offline')
-			localtag_online = 0;
-		else
-			localtag_online = 1;
+		int localtag_online =
+		db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'online'");			
 
 		nlohmann::json message;
 		message["tdt"] = data; // tpms data
