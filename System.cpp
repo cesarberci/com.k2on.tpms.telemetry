@@ -90,7 +90,7 @@ int main(int argc, char *argv[])
 		nlohmann::json alarm_data;
 		if (db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm") - last_alarm_id > 0)
 		{
-			alarm_data = db_localtag->getQueryResultJson("SELECT * FROM alarm WHERE alarm_id > " + to_string(last_alarm_id));
+			alarm_data = db_localtag->getQueryResultJson("SELECT tag_id,distance,`timestamp`,tag_type FROM alarm WHERE alarm_id > " + to_string(last_alarm_id));
 			last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm");
 		}
 		else		
@@ -101,11 +101,12 @@ int main(int argc, char *argv[])
 		message["adt"] = alarm_data; // alarm data
 		message["sct"] = sync_time; // sync time
 		message["tst"] = tpms_online; // tpms state
+		message["lst"] = 1; // localtag state
 		message["dev"] = device_id; // device id
 
 		std::cout << message.dump() << std::endl;
 
-		sender.send("tpms", message.dump(), tpms_callback);
+		sender.send("tel_data", message.dump(), tpms_callback);
 
 		n_tires = db_tpms->getTireCount();		
 		device_id = db_tpms->getDeviceId();
