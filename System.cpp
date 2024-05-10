@@ -105,7 +105,7 @@ int main(int argc, char *argv[])
 		message["tst"] = tpms_online; // tpms state
 		message["lst"] = localtag_online; // localtag state
 
-		std::cout << message.dump() << std::endl;
+		//std::cout << message.dump() << std::endl;
 
 		sender.send("tel_data", message.dump(), tpms_callback);
 
