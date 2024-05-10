@@ -63,7 +63,7 @@ int main(int argc, char *argv[])
 	printf("Synchronization period defined for: %d seconds\n", sync_time);
 
 	int n_tires = db_tpms->getTireCount();
-	int last_log_id = db->getMaxId();
+	int last_log_id = db_tpms->getMaxId();
 	uint8_t tpms_online = 1;
 
 	int last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
