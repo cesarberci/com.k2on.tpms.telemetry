@@ -64,10 +64,9 @@ int main(int argc, char *argv[])
 
 	int n_tires = db_tpms->getTireCount();
 	int last_log_id = 0; // db->getMaxId();
-	string device_id = db_tpms->getDeviceId();
 	uint8_t tpms_online = 1;
 
-	int last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm");
+	int last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
 
 	while (true)
 	{
@@ -88,10 +87,10 @@ int main(int argc, char *argv[])
 
 		// LocalTag
 		nlohmann::json alarm_data;
-		if (db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm") - last_alarm_id > 0)
+		if (db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms") - last_alarm_id > 0)
 		{
-			alarm_data = db_localtag->getQueryResultJson("SELECT tag_id,distance,`timestamp`,tag_type FROM alarm WHERE alarm_id > " + to_string(last_alarm_id));
-			last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM alarm");
+			alarm_data = db_localtag->getQueryResultJson("SELECT tag_id,distance,`timestamp`,tag_type FROM Alarms WHERE alarm_id > " + to_string(last_alarm_id));
+			last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
 		}
 		else		
 			alarm_data = nlohmann::json::array();		
@@ -102,14 +101,12 @@ int main(int argc, char *argv[])
 		message["sct"] = sync_time; // sync time
 		message["tst"] = tpms_online; // tpms state
 		message["lst"] = 1; // localtag state
-		message["dev"] = device_id; // device id
 
 		std::cout << message.dump() << std::endl;
 
 		sender.send("tel_data", message.dump(), tpms_callback);
 
 		n_tires = db_tpms->getTireCount();		
-		device_id = db_tpms->getDeviceId();
 		int new_sync_time = db_tpms->getSyncTime();
 		if (new_sync_time != sync_time)
 		{
