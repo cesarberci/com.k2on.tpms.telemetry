@@ -72,12 +72,13 @@ int main(int argc, char *argv[])
 
 	int last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
 
+	// get current time millis
+	auto cycle_start = std::chrono::system_clock::now();
+	auto last_message_time = std::chrono::steady_clock::now();
+
 	while (true)
 	{
-		// get current time millis
-		auto now = std::chrono::system_clock::now();
-		auto now_ms = std::chrono::time_point_cast<std::chrono::milliseconds>(now);
-
+		auto current_time = std::chrono::steady_clock::now();
 		// TPMS
 		nlohmann::json data;
 		bool new_tpms_data = db_tpms->getMaxId() - last_log_id >= (sync_time == 0) ? 0 : n_tires;
@@ -118,7 +119,10 @@ int main(int argc, char *argv[])
 		spdlog::info("larms_id: {} tpms id: {}", last_alarm_id, last_log_id);
 		spdlog::info("Message: {}", message.dump());
 
-		sender.send("tel_data", message.dump(), send_callback);
+		if (message["tdt"].size() > 0 || message["adt"].size() > 0 || std::chrono::duration_cast<std::chrono::minutes>(current_time - last_message_time) > 5) {
+			sender.send("tel_data", message.dump(), send_callback);
+			last_message_time = current_time;
+		}
 
 		n_tires = db_tpms->getTireCount();
 		int new_sync_time = db_tpms->getSyncTime();
@@ -130,7 +134,7 @@ int main(int argc, char *argv[])
 
 		int time_to_wait_ms = (sync_time > 0) ? sync_time * 1000 : 1000;
 
-		while (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - now_ms).count() <= time_to_wait_ms)
+		while (std::chrono::duration_cast<std::chrono::milliseconds>(current_time-cycle_start).count() <= time_to_wait_ms)
 		{
 			if (!messageStack.empty())
 			{
