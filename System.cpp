@@ -75,8 +75,8 @@ int main(int argc, char *argv[])
 		nlohmann::json data;
 		if (db_tpms->getMaxId() - last_log_id >= n_tires)
 		{
+			data = db_tpms->getQueryResultJson("SELECT TireID,TrailerPosition,TimeStamp,SensorID,Temperature,Pressure,StatusByte FROM Log WHERE ID > " + to_string(last_log_id));
 			last_log_id = db_tpms->getMaxId();
-			data = db_tpms->getLastLogDataJsonArray();
 			tpms_online = 1;
 		}
 		else
@@ -105,7 +105,8 @@ int main(int argc, char *argv[])
 		message["tst"] = tpms_online; // tpms state
 		message["lst"] = localtag_online; // localtag state
 
-		//std::cout << message.dump() << std::endl;
+		std::cout << "larms_id: " << last_alarm_id << " tpms id: " << last_log_id << std::endl;
+		std::cout << message.dump() << std::endl;
 
 		sender.send("tel_data", message.dump(), tpms_callback);
 
