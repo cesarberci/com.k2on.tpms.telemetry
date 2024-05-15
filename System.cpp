@@ -18,6 +18,7 @@
 #include <thread>
 #include <queue>
 #include <mutex>
+#include <spdlog/spdlog.h>
 
 #include "src/DBDataExanger.h"
 #include "src/TelemetrySender.h"
@@ -40,7 +41,7 @@ void showContent(void)
 	exit(0);
 }
 
-void tpms_callback(int result, std::string message)
+void send_callback(int result, std::string message)
 {
 	if (result != 0)
 	{
@@ -54,13 +55,16 @@ int main(int argc, char *argv[])
 	if (argc == 2)
 		showContent();
 
+	spdlog::info("Starting Telemetry System");
+
 	DBDataExanger *db_tpms = new DBDataExanger("TPMS");
 	DBDataExanger *db_localtag = new DBDataExanger("LOCALTAG");
 
 	TelemetrySender sender;
 
 	int sync_time = db_tpms->getSyncTime();
-	printf("Synchronization period defined for: %d seconds\n", sync_time);
+	spdlog::info("Synchronization period defined for: {} seconds", sync_time);
+	// printf("Synchronization period defined for: %d seconds\n", sync_time);
 
 	int n_tires = db_tpms->getTireCount();
 	int last_log_id = db_tpms->getMaxId();
@@ -70,11 +74,16 @@ int main(int argc, char *argv[])
 
 	while (true)
 	{
-		// TPMS
+		// get current time millis
+		auto now = std::chrono::system_clock::now();
+		auto now_ms = std::chrono::time_point_cast<std::chrono::milliseconds>(now);
 
+		// TPMS
 		nlohmann::json data;
-		if (db_tpms->getMaxId() - last_log_id >= n_tires)
+		bool new_tpms_data = db_tpms->getMaxId() - last_log_id >= (sync_time == 0) ? 0 : n_tires;
+		if (new_tpms_data)
 		{
+			spdlog::info("New TPMS data available, last id: {}", last_log_id);
 			data = db_tpms->getQueryResultJson("SELECT TireID,TrailerPosition,TimeStamp,SensorID,Temperature,Pressure,StatusByte FROM Log WHERE ID > " + to_string(last_log_id));
 			last_log_id = db_tpms->getMaxId();
 			tpms_online = 1;
@@ -89,36 +98,49 @@ int main(int argc, char *argv[])
 		nlohmann::json alarm_data;
 		if (db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms") - last_alarm_id > 0)
 		{
+			spdlog::info("New Alarm data available, last id: {}", last_alarm_id);
 			alarm_data = db_localtag->getQueryResultJson("SELECT tag_id,distance,`timestamp`,tag_type FROM Alarms WHERE alarm_id > " + to_string(last_alarm_id));
 			last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
 		}
-		else		
-			alarm_data = nlohmann::json::array();	
+		else
+			alarm_data = nlohmann::json::array();
 
 		int localtag_online =
-		db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'online'");			
+			db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'online'");
 
 		nlohmann::json message;
-		message["tdt"] = data; // tpms data
-		message["adt"] = alarm_data; // alarm data
-		message["sct"] = sync_time; // sync time
-		message["tst"] = tpms_online; // tpms state
+		message["tdt"] = data;			  // tpms data
+		message["adt"] = alarm_data;	  // alarm data
+		message["sct"] = sync_time;		  // sync time
+		message["tst"] = tpms_online;	  // tpms state
 		message["lst"] = localtag_online; // localtag state
 
-		std::cout << "larms_id: " << last_alarm_id << " tpms id: " << last_log_id << std::endl;
-		std::cout << message.dump() << std::endl;
+		spdlog::info("larms_id: {} tpms id: {}", last_alarm_id, last_log_id);
+		spdlog::info("Message: {}", message.dump());
 
-		sender.send("tel_data", message.dump(), tpms_callback);
+		sender.send("tel_data", message.dump(), send_callback);
 
-		n_tires = db_tpms->getTireCount();		
+		n_tires = db_tpms->getTireCount();
 		int new_sync_time = db_tpms->getSyncTime();
 		if (new_sync_time != sync_time)
 		{
 			sync_time = new_sync_time;
-			printf("Synchronization period re-defined for: %d seconds\n", sync_time);
+			spdlog::info("Synchronization period re-defined for: {} seconds", sync_time);
 		}
 
-		sleep(sync_time); // Wait for sync_time seconds
+		int time_to_wait_ms = (sync_time > 0) ? sync_time * 1000 : 1000;
+
+		while (std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now() - now_ms).count() <= time_to_wait_ms)
+		{
+			if (!messageStack.empty())
+			{
+				lock_guard<mutex> lock(mtx);
+				std::string message = messageStack.front();
+				messageStack.pop();
+				spdlog::error("Error sending message: {}", message);
+			}
+			sleep(1);
+		}
 	}
 	return 0;
 }
