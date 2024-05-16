@@ -128,14 +128,14 @@ int main(int argc, char *argv[])
         if (new_n_tires != n_tires)
 		{
 			n_tires = new_n_tires;
-			spdlog::info("Number of tires re-defined for: {}", n_tires);
+			spdlog::warn("Number of tires re-defined for: {}", n_tires);
 		}
-		
+
         int new_sync_time = db_tpms->getSyncTime();
         if (new_sync_time != sync_time)
         {
             sync_time = new_sync_time;
-            spdlog::info("Synchronization period re-defined for: {} seconds", sync_time);
+            spdlog::warn("Synchronization period re-defined for: {} seconds", sync_time);
         }
 
         int time_to_wait_ms = (sync_time > 0) ? sync_time * 1000 : 1000;
