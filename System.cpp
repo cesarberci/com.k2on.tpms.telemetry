@@ -70,19 +70,22 @@ int main(int argc, char *argv[])
     auto cycle_start = std::chrono::steady_clock::now();
     auto last_message_time = std::chrono::steady_clock::now();
 
+	spdlog::info("Initial values: Local tag last id: {} TPMS last id: {}, # tires: {}", last_alarm_id, last_log_id, n_tires);
+
     while (true)
     {
         auto current_time = std::chrono::steady_clock::now();
 
         // TPMS
         nlohmann::json data;
-        bool new_tpms_data = (db_tpms->getMaxId() - last_log_id) >= ((sync_time == 0) ? 1 : n_tires);
+		int current_log_id = db_tpms->getMaxId();
+        bool new_tpms_data = (current_log_id - last_log_id) >= ((sync_time == 0) ? 1 : n_tires);
         if (new_tpms_data)
-        {
-            spdlog::info("New TPMS data available, last id: {}", last_log_id);
+        {            
             data = db_tpms->getQueryResultJson("SELECT TireID, TrailerPosition, TimeStamp, SensorID, Temperature, Pressure, StatusByte FROM Log WHERE ID > " + to_string(last_log_id));
-            last_log_id = db_tpms->getMaxId();
+            last_log_id = current_log_id;
             tpms_online = 1;
+			spdlog::info("New TPMS data available. Last log id: {}, Current log id: {}", last_log_id, current_log_id);
         }
         else
         {
@@ -92,11 +95,12 @@ int main(int argc, char *argv[])
 
         // LocalTag
         nlohmann::json alarm_data;
-        if (db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms") - last_alarm_id > 0)
-        {
-            spdlog::info("New Alarm data available, last id: {}", last_alarm_id);
+		int current_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
+        if (current_alarm_id - last_alarm_id > 0)
+        {            
             alarm_data = db_localtag->getQueryResultJson("SELECT tag_id, distance, `timestamp`, tag_type FROM Alarms WHERE alarm_id > " + to_string(last_alarm_id));
-            last_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
+            last_alarm_id = current_alarm_id;
+			spdlog::info("New Alarm data available. Last id: {}, current id: {}", last_alarm_id, current_alarm_id);
         }
         else
         {
@@ -120,7 +124,13 @@ int main(int argc, char *argv[])
             last_message_time = current_time;
         }
 
-        n_tires = db_tpms->getTireCount();
+		int new_n_tires = db_tpms->getTireCount();
+        if (new_n_tires != n_tires)
+		{
+			n_tires = new_n_tires;
+			spdlog::info("Number of tires re-defined for: {}", n_tires);
+		}
+		
         int new_sync_time = db_tpms->getSyncTime();
         if (new_sync_time != sync_time)
         {
