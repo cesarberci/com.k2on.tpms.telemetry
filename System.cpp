@@ -83,9 +83,9 @@ int main(int argc, char *argv[])
         if (new_tpms_data)
         {            
             data = db_tpms->getQueryResultJson("SELECT TireID, TrailerPosition, TimeStamp, SensorID, Temperature, Pressure, StatusByte FROM Log WHERE ID > " + to_string(last_log_id));
+            spdlog::info("New TPMS data available. Last log id: {}, Current log id: {}", last_log_id, current_log_id);
             last_log_id = current_log_id;
             tpms_online = 1;
-			spdlog::info("New TPMS data available. Last log id: {}, Current log id: {}", last_log_id, current_log_id);
         }
         else
         {
@@ -99,8 +99,8 @@ int main(int argc, char *argv[])
         if (current_alarm_id - last_alarm_id > 0)
         {            
             alarm_data = db_localtag->getQueryResultJson("SELECT tag_id, distance, `timestamp`, tag_type FROM Alarms WHERE alarm_id > " + to_string(last_alarm_id));
+            spdlog::info("New Alarm data available. Last id: {}, current id: {}", last_alarm_id, current_alarm_id);
             last_alarm_id = current_alarm_id;
-			spdlog::info("New Alarm data available. Last id: {}, current id: {}", last_alarm_id, current_alarm_id);
         }
         else
         {
