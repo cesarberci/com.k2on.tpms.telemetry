@@ -155,5 +155,8 @@ int main(int argc, char *argv[])
         cycle_start = std::chrono::steady_clock::now();
     }
 
+	delete db_tpms;
+    delete db_localtag;
+	
     return 0;
 }
