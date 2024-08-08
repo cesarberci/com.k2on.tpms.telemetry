@@ -1,9 +1,9 @@
 //============================================================================
-// Name        : tpms.cpp
+// Name        : System.cpp
 // Author      : Cesar Daltoe Berci
-// Version     :
-// Copyright   : Your copyright notice
-// Description : Hello World in C++, Ansi-style
+// Version     : 2.0.0
+// Copyright   : K2on®
+// Description : Telemetry control system
 //============================================================================
 
 #include "System.h"
@@ -24,16 +24,30 @@
 using namespace std;
 using namespace src;
 
+typedef enum
+{
+    NO_ALARM = 0,
+    DANGER_AREA = 1,
+    WARN_AREA = 2,
+    SAFE = 3,
+    UNKNOWN = 4
+} AlarmType;
+
 std::queue<std::string> messageStack;
 mutex mtx;
+int safe_area;
+int danger_area;
+int warn_area;
 
 void showContent(void)
 {
-    cout << "****   TPMS TELEMETRY  ****" << endl;
-    cout << "Copyright: K2On" << endl;
+    cout << "****  TELEMETRY  ****" << endl;
+    cout << "Copyright: K2On®" << endl;
     cout << "Author: Cesar Daltoe Berci" << endl;
-    cout << "Version: ";
-    cout << completeVersion << endl << endl << endl;
+    cout << "Version: 2.0.0";
+    cout << completeVersion << endl
+         << endl
+         << endl;
     exit(0);
 }
 
@@ -56,6 +70,10 @@ int main(int argc, char *argv[])
     DBDataExanger *db_tpms = new DBDataExanger("TPMS");
     DBDataExanger *db_localtag = new DBDataExanger("LOCALTAG");
 
+    int safe_area = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'safe_area'");
+    int danger_area = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'danger_area'");
+    int warn_area = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'warn_area'");
+
     TelemetrySender sender;
 
     int sync_time = db_tpms->getSyncTime();
@@ -70,7 +88,7 @@ int main(int argc, char *argv[])
     auto cycle_start = std::chrono::steady_clock::now();
     auto last_message_time = std::chrono::steady_clock::now();
 
-	spdlog::info("Initial values: Local tag last id: {} TPMS last id: {}, # tires: {}", last_alarm_id, last_log_id, n_tires);
+    spdlog::info("Initial values: Local tag last id: {} TPMS last id: {}, # tires: {}", last_alarm_id, last_log_id, n_tires);
 
     while (true)
     {
@@ -78,10 +96,10 @@ int main(int argc, char *argv[])
 
         // TPMS
         nlohmann::json data;
-		int current_log_id = db_tpms->getMaxId();
+        int current_log_id = db_tpms->getMaxId();
         bool new_tpms_data = (current_log_id - last_log_id) >= ((sync_time == 0) ? 1 : n_tires);
         if (new_tpms_data)
-        {            
+        {
             data = db_tpms->getQueryResultJson("SELECT TireID, TrailerPosition, TimeStamp, SensorID, Temperature, Pressure, StatusByte FROM Log WHERE ID > " + to_string(last_log_id));
             spdlog::info("New TPMS data available. Last log id: {}, Current log id: {}", last_log_id, current_log_id);
             last_log_id = current_log_id;
@@ -95,10 +113,37 @@ int main(int argc, char *argv[])
 
         // LocalTag
         nlohmann::json alarm_data;
-		int current_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
+        int current_alarm_id = db_localtag->getQueryResultInt("SELECT MAX(alarm_id) FROM Alarms");
         if (current_alarm_id - last_alarm_id > 0)
-        {            
-            alarm_data = db_localtag->getQueryResultJson("SELECT tag_id, distance, `timestamp`, tag_type FROM Alarms WHERE alarm_id > " + to_string(last_alarm_id));
+        {
+            nlohmann::json raw_data = db_localtag->getQueryResultJson("SELECT tag_id, distance, `timestamp`, tag_type FROM Alarms WHERE alarm_id > " + to_string(last_alarm_id));
+            alarm_data = nlohmann::json::array();
+
+            for (const auto &row : raw_data)
+            {
+                nlohmann::json jRow = nlohmann::json::array();
+
+                int distance = std::stoi(row[1].get<std::string>()); // Extrair a distância do JSON
+                AlarmType alarmType = UNKNOWN;
+
+                if (distance <= safe_area)                
+                    alarmType = NO_ALARM;                
+                else if (distance <= danger_area)                
+                    alarmType = DANGER_AREA;                
+                else if (distance <= warn_area)               
+                    alarmType = WARN_AREA;
+                else
+                    alarmType = SAFE;
+                
+                jRow.push_back(row[0]);                      // tag_id
+                jRow.push_back(row[1]);                      // distance
+                jRow.push_back(row[2]);                      // timestamp
+                jRow.push_back(row[3]);                      // tag_type
+                jRow.push_back(static_cast<int>(alarmType)); // Adicionar o estado do alarme
+
+                alarm_data.push_back(jRow);
+            }
+
             spdlog::info("New Alarm data available. Last id: {}, current id: {}", last_alarm_id, current_alarm_id);
             last_alarm_id = current_alarm_id;
         }
@@ -110,32 +155,32 @@ int main(int argc, char *argv[])
         int localtag_online = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'online'");
 
         nlohmann::json message;
-        message["tdt"] = data;              // tpms data
-        message["adt"] = alarm_data;        // alarm data
-        message["sct"] = sync_time;         // sync time
-        message["tst"] = tpms_online;       // tpms state
-        message["lst"] = localtag_online;   // localtag state
+        message["tdt"] = data;            // tpms data
+        message["adt"] = alarm_data;      // alarm data
+        message["sct"] = sync_time;       // sync time
+        message["tst"] = tpms_online;     // tpms state
+        message["lst"] = localtag_online; // localtag state
 
         if (message["tdt"].size() > 0 || message["adt"].size() > 0 || std::chrono::duration_cast<std::chrono::minutes>(current_time - last_message_time) > std::chrono::minutes(5))
         {
-        	spdlog::info("larms_id: {} tpms id: {}", last_alarm_id, last_log_id);
-        	spdlog::info("Message: {}", message.dump());
+            spdlog::info("larms_id: {} tpms id: {}", last_alarm_id, last_log_id);
+            spdlog::info("Message: {}", message.dump());
             sender.send("tel_data", message.dump(), send_callback);
             last_message_time = current_time;
         }
 
-		int new_n_tires = db_tpms->getTireCount();
+        int new_n_tires = db_tpms->getTireCount();
         if (new_n_tires != n_tires)
-		{
-			n_tires = new_n_tires;
-			spdlog::warn("Number of tires re-defined for: {}", n_tires);
-		}
+        {
+            n_tires = new_n_tires;
+            spdlog::warn("⚠ Number of tires re-defined for: {}", n_tires);
+        }
 
         int new_sync_time = db_tpms->getSyncTime();
         if (new_sync_time != sync_time)
         {
             sync_time = new_sync_time;
-            spdlog::warn("Synchronization period re-defined for: {} seconds", sync_time);
+            spdlog::warn("⚠ Synchronization period re-defined for: {} seconds", sync_time);
         }
 
         int time_to_wait_ms = (sync_time > 0) ? sync_time * 1000 : 1000;
@@ -147,7 +192,7 @@ int main(int argc, char *argv[])
                 lock_guard<mutex> lock(mtx);
                 std::string message = messageStack.front();
                 messageStack.pop();
-                spdlog::error("Error sending message: {}", message);
+                spdlog::error("☠ Error sending message: {}", message);
             }
             std::this_thread::sleep_for(std::chrono::seconds(1));
         }
@@ -155,8 +200,8 @@ int main(int argc, char *argv[])
         cycle_start = std::chrono::steady_clock::now();
     }
 
-	delete db_tpms;
+    delete db_tpms;
     delete db_localtag;
-	
+
     return 0;
 }
