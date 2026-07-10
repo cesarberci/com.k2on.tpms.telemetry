@@ -12,8 +12,15 @@ void TelemetrySender::send(std::string topic, std::string message, Callback call
         std::ostringstream oss;
         oss << "telemetry_send " << topic << " '" << message << "'";
         int result = system(oss.str().c_str());
+        callback(result, message);
+    }).detach();
+}
 
-        // Execute callback function
+void TelemetrySender::sendRaw(std::string topic, std::string message, Callback callback) {
+    std::thread([=]() {
+        std::ostringstream oss;
+        oss << "telemetry_send_raw " << topic << " '" << message << "'";
+        int result = system(oss.str().c_str());
         callback(result, message);
     }).detach();
 }

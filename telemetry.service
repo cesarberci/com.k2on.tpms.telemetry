@@ -1,0 +1,17 @@
+[Unit]
+Description=Monitoramento do tpms para telemetria
+After=network.target mosquitto.service
+Requires=mosquitto.service
+StartLimitIntervalSec=0
+[Service]
+Type=simple
+Restart=always
+RestartSec=10
+User=root
+ExecStart=/usr/bin/telemetry_logger
+
+StandardOutput=append:/home/k2on/logs/telemetry.log
+StandardError=append:/home/k2on/logs/error-telemetry.log
+
+[Install]
+WantedBy=multi-user.target
