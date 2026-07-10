@@ -1,0 +1,32 @@
+#!/bin/bash
+# telemetry_send_raw — Publica mensagem MQTT SEM injetar Device no payload.
+#
+# Usado por TireInfoSync para tópicos CDI/{DeviceID}/... onde o device
+# já está no tópico e o payload NÃO deve conter o campo "Device".
+#
+# Parâmetros:
+#   $1 = tópico MQTT (ex: CDI/0281A420ADBD/tireinfo)
+#   $2 = mensagem JSON (NÃO modificada)
+#
+# Autor: César Daltoé Berci — 2026-07-10
+
+TOPIC=$1
+MESSAGE=$2
+
+LOG_FILE="/var/log/telemetria/mqtt.log"
+
+if [ ! -d "/var/log/telemetria" ]; then
+    mkdir -p /var/log/telemetria
+fi
+
+# Obter credenciais do banco (Server, Username, Password — sem DeviceID)
+QUERY="SELECT Server, Username, Password FROM Config WHERE ID = 0;"
+CREDENTIALS=$(mysql -N -uroot -pk2on2020 -hlocalhost -D 'TPMS' -e "$QUERY")
+
+SERVER=$(echo $CREDENTIALS | awk '{print $1}')
+USERNAME=$(echo $CREDENTIALS | awk '{print $2}')
+PASSWORD=$(echo $CREDENTIALS | awk '{print $3}')
+
+# Publicar SEM modificar o payload
+RESULT=$(mosquitto_pub -h $SERVER -p 1883 -u $USERNAME -P $PASSWORD -t "$TOPIC" -m "$MESSAGE" 2>&1)
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] - RAW RESULT: $RESULT; SERVER: $SERVER; TOPIC: $TOPIC; MESSAGE: $MESSAGE" >> $LOG_FILE

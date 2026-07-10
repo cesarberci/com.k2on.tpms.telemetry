@@ -20,6 +20,8 @@
 
 #include "src/DBDataExanger.h"
 #include "src/TelemetrySender.h"
+#include "src/TireInfoSync.h"
+#include <memory>
 
 using namespace std;
 using namespace src;
@@ -67,14 +69,23 @@ int main(int argc, char *argv[])
 
     spdlog::info("Starting Telemetry System");
 
-    DBDataExanger *db_tpms = new DBDataExanger("TPMS");
-    DBDataExanger *db_localtag = new DBDataExanger("LOCALTAG");
+    auto db_tpms = std::make_unique<DBDataExanger>("TPMS");
+    auto db_localtag = std::make_unique<DBDataExanger>("LOCALTAG");
 
     int safe_area = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'safe_area'");
     int danger_area = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'danger_area'");
     int warn_area = db_localtag->getQueryResultInt("SELECT int_value FROM Config WHERE key_name = 'warn_area'");
 
     TelemetrySender sender;
+
+    // RF07: Sincronização bidirecional de TireInfo via MQTT
+    std::string deviceId = db_tpms->getDeviceId();
+    spdlog::info("Device ID: {}", deviceId);
+
+    auto tireInfoSync = std::make_unique<TireInfoSync>(
+        *db_tpms, &sender, deviceId, 300);
+    tireInfoSync->start();
+    spdlog::info("TireInfoSync iniciado (publicação periódica + subscriber)");
 
     int sync_time = db_tpms->getSyncTime();
     spdlog::info("Synchronization period defined for: {} seconds", sync_time);
@@ -200,8 +211,8 @@ int main(int argc, char *argv[])
         cycle_start = std::chrono::steady_clock::now();
     }
 
-    delete db_tpms;
-    delete db_localtag;
-
+    // Cleanup: para threads do TireInfoSync antes de sair (RAII unique_ptr
+    // cuida do DB, mas threads precisam de stop() explícito)
+    tireInfoSync->stop();
     return 0;
 }
